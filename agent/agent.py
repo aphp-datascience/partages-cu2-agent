@@ -122,6 +122,16 @@ def check(R: Ressources, dp: str | None, dr: str | None) -> tuple[str | None, st
     return None, dr
 
 
+def _args_as_dicts(conv: list[dict]) -> list[dict]:
+    """A copy of the conversation whose tool-call arguments are dicts (they are stored as JSON strings)."""
+    out = copy.deepcopy(conv)
+    for m in out:
+        for c in m.get("tool_calls") or []:
+            if isinstance(c["function"]["arguments"], str):
+                c["function"]["arguments"] = json.loads(c["function"]["arguments"])
+    return out
+
+
 class _Machine:
     """The state of every conversation and the handling of one generated message (shared by both loops)."""
 
@@ -144,8 +154,12 @@ class _Machine:
         self.n_retry, self.n_force = [0] * n, [0] * n
 
     def length(self, conv: list[dict], with_tools: bool) -> int:
-        text = self.tok.apply_chat_template(copy.deepcopy(conv), tools=self.tools if with_tools else None,
-                                            add_generation_prompt=True, tokenize=False, enable_thinking=False)
+        kw = dict(tools=self.tools if with_tools else None, add_generation_prompt=True, tokenize=False,
+                  enable_thinking=False)
+        try:
+            text = self.tok.apply_chat_template(copy.deepcopy(conv), **kw)
+        except TypeError:  # templates that want tool-call arguments as a mapping (Qwen3.5+, e.g. a teacher model)
+            text = self.tok.apply_chat_template(_args_as_dicts(conv), **kw)
         return len(self.tok.encode(text, add_special_tokens=False))
 
     def prepare(self, i: int, turn: int) -> None:
