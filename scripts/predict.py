@@ -11,11 +11,16 @@ tool calls and, with `--keep-conv`, the whole conversation (to read how the mode
 """
 
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
 
 import pandas as pd
+
+# vLLM's FlashInfer sampler is compiled at first use and needs nvcc (the CUDA toolkit): use the PyTorch sampler,
+# same sampling. Set VLLM_USE_FLASHINFER_SAMPLER=1 to use FlashInfer.
+os.environ.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from agent.acts import load_ccam, with_acts  # noqa: E402

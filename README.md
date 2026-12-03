@@ -139,6 +139,9 @@ uv run python -m scripts.predict --model models/my-agent --data my_test.csv --ou
 - Recipe by default: one training example per assistant turn, LoRA rank 32 on all projections, one
   epoch, learning rate 1e-4. Examples longer than 16 384 tokens are dropped (`--maxlen`).
 - Always compare the fine-tuned agent with the released one on the same test stays.
+- No CUDA toolkit (`nvcc`) needed: the scripts use the PyTorch sampler of vLLM, not the
+  FlashInfer one, which is compiled at first use. Same sampling. To use FlashInfer, set
+  `VLLM_USE_FLASHINFER_SAMPLER=1`.
 
 ## Model and training
 
