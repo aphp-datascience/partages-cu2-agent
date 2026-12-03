@@ -16,6 +16,10 @@ dependencies = [
     "huggingface-hub==2.4.0",
 ]
 
+[project.optional-dependencies]
+# Fine-tuning on your own stays (scripts/teacher_traces.py, scripts/finetune.py): uv sync --extra train
+train = ["peft>=0.22,<0.23"]
+
 [tool.uv]
 # vLLM on GPU: Linux x86_64 only.
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]

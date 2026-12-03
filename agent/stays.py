@@ -10,6 +10,8 @@ One row per hospital stay (RUM), CSV (or parquet) with the columns
                   (e.g. "NDPA014 NDPA008"); empty if none
     primary_diag  the PMSI principal diagnosis (DP) of the RUM, as coded
                   (e.g. "M6534", "Z511"); for evaluation and fine-tuning only
+    related_diag  optional, the PMSI related diagnosis (DR) of the RUM, empty if
+                  none; only used to select the fine-tuning conversations
 
 Reports separated by the `[...]` marker of the guidelines are rejoined with the
 separator the model was trained with (two blank lines).
@@ -51,6 +53,7 @@ def read_stays(path: Path) -> pd.DataFrame:
     df["procedure"] = (
         df["procedure"].fillna("").astype(str) if "procedure" in df else ""
     )
-    if "primary_diag" in df:
-        df["primary_diag"] = df["primary_diag"].map(norm_code)
+    for col in ("primary_diag", "related_diag"):
+        if col in df:
+            df[col] = df[col].map(norm_code)
     return df

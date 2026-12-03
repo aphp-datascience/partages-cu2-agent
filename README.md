@@ -107,6 +107,39 @@ uv run python -m scripts.predict --model models/cu2-icd10-dp-agent --data my_tes
 If the file has a `primary_diag` column, the script prints the share of stays where the suggested
 DP equals it: exact code, first 4 characters (the Codabench metric) and first 3 characters.
 
+## 4. Fine-tuning on your own stays
+
+The agent can be adapted to your stays in two phases, on your machines only.
+
+1. **Teacher conversations.** A larger model, the teacher, plays the agent on stays whose PMSI DP is
+   known. It uses the same prompts, procedure, tools and checks. Every conversation is saved.
+2. **Student training.** The conversations where the teacher found the PMSI DP of the stay are kept.
+   The student (by default the released agent) learns them, then is saved as a complete model folder.
+
+```bash
+uv sync --extra train
+# phase 1: the teacher (default Qwen/Qwen3.8-27B: 2 GPUs of 80 GB, or 1 with --quantization fp8)
+uv run python -m scripts.teacher_traces --data train_stays.csv --out traces.parquet --gpus 2 --repeat 2
+# phase 2: the student (LoRA, merged at the end), here on 4 GPUs
+uv run torchrun --nproc_per_node 4 -m scripts.finetune --traces traces.parquet --out models/my-agent
+# the fine-tuned agent, on stays it has never seen
+uv run python -m scripts.predict --model models/my-agent --data my_test.csv --out preds.csv
+```
+
+- **Never fine-tune on the test stays.** Split your stays first. `--exclude-ids` (a text file of ids)
+  removes stays from training.
+- **Input:** the stays file of section 2, with `primary_diag`. An optional `related_diag` column (the
+  PMSI DR, empty if none) makes the selection stricter: the teacher's DR must match too.
+- **`--repeat N`** (phase 1): the teacher codes each stay N times. More stays get at least one right
+  conversation. Phase 1 prints the share of right conversations and of stays with at least one.
+- **`--keep all`** (phase 2): keep every conversation, even when the teacher's DP differs from the PMSI
+  one. Use it only if you trust the teacher more than your coding.
+- **`--teacher`**: any local model served by vLLM with tool calls (folder or Hugging Face id).
+  **`--student`**: the model to train, e.g. `Qwen/Qwen3-8B` to start from the base model.
+- Recipe by default: one training example per assistant turn, LoRA rank 32 on all projections, one
+  epoch, learning rate 1e-4. Examples longer than 16 384 tokens are dropped (`--maxlen`).
+- Always compare the fine-tuned agent with the released one on the same test stays.
+
 ## Model and training
 
 ### How the agent works
@@ -256,7 +289,10 @@ agent/agent.py       the agent: prompts, conversation loop, answer checks
 agent/tools.py       the four offline tools
 agent/acts.py        CCAM procedure line of the input text
 agent/stays.py       reading the stays file (CSV of the guidelines)
+agent/distill.py       fine-tuning helpers: selection of the teacher conversations, training examples
 scripts/predict.py     inference (and accuracy) on a file
+scripts/teacher_traces.py  fine-tuning, phase 1: conversations of a teacher model on your stays
+scripts/finetune.py    fine-tuning, phase 2: the student learns them (LoRA, merged)
 resources/procedure.md coding procedure used when the model ships none (part of the system prompt)
 data/ccam_2026.csv     CCAM 2026 nomenclature (ATIH)
 ```
